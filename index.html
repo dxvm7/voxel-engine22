@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Voxel Material Engine — Unified Edition (LOD + Sky Landmasses)</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<canvas id="glcanvas"></canvas>
+<div id="crosshair"></div>
+
+<div id="hud-badge"><span class="dot"></span><span id="hud-badge-text">VOXEL ENGINE · 3D INFINITE + LOD</span></div>
+
+<div id="tool-hud">
+  <div class="tool-pill active" data-tool="0"><kbd>1</kbd>Excavate</div>
+  <div class="tool-pill" data-tool="1"><kbd>2</kbd>Blast</div>
+  <div class="tool-pill" data-tool="2"><kbd>3</kbd>Torch</div>
+  <div class="tool-pill" data-tool="3"><kbd>4</kbd>Hydro Jet</div>
+  <div class="tool-pill" data-tool="4"><kbd>5</kbd>Build / Repulse</div>
+  <div class="tool-pill" data-tool="5"><kbd>6</kbd>Lava Pour</div>
+</div>
+
+<div id="hud-hint">
+  <strong id="hint-tool-name">Excavate</strong> &nbsp;·&nbsp; <strong>LMB</strong> Use &nbsp;·&nbsp; <strong>RMB / F</strong> Alt &nbsp;·&nbsp; <strong>Scroll</strong> Radius (<span id="hint-radius">3</span>) &nbsp;·&nbsp; <strong>Space×2</strong> Fly &nbsp;·&nbsp; <strong>Shift</strong> Glide &nbsp;·&nbsp; <strong>L</strong> Lightning &nbsp;·&nbsp; <strong>ESC</strong> Menu
+</div>
+
+<div id="pause-menu">
+  <div class="menu-card">
+    <div class="menu-header">
+      <div>
+        <h1>Voxel Material Engine</h1>
+        <p>Infinite 3D Chunks · Distant Seed-Gen LOD · Sky Landmasses · Real Water Voxels · ACES Filmic Shaders</p>
+      </div>
+      <div class="btn-row">
+        <button id="btn-resume" class="btn-primary">Enter / Resume</button>
+        <button id="btn-new-seed" class="btn-secondary">New Seed</button>
+        <button id="btn-reset" class="btn-secondary">Reset World</button>
+        <button id="btn-defaults" class="btn-danger">Reset Defaults</button>
+      </div>
+    </div>
+
+    <div class="preset-bar">
+      <button id="json-import" class="btn-secondary">Import JSON</button>
+      <button id="json-export" class="btn-secondary">Export JSON</button>
+      <button id="json-edit" class="btn-secondary">Edit JSON</button>
+      <input id="json-file" type="file" accept=".json,application/json" hidden>
+      <span id="json-status" role="status"></span>
+    </div>
+    <div id="json-editor" hidden style="padding:8px;">
+      <textarea id="json-text" spellcheck="false" aria-label="Settings JSON" style="width:100%;min-height:260px;box-sizing:border-box;background:#15191f;color:#eee;font:12px monospace;"></textarea>
+      <button id="json-apply" class="btn-primary">Apply JSON</button>
+      <button id="json-close" class="btn-secondary">Close</button>
+    </div>
+
+    <div class="grid-main">
+      <div class="panel">
+        <h2>Telemetry &amp; Mass Ledger</h2>
+        <div class="stat-row"><span class="stat-label">World Seed</span><span class="stat-val" id="stat-seed">1337</span></div>
+        <div class="stat-row"><span class="stat-label">Loaded / Cached Chunks</span><span class="stat-val" id="stat-chunks">0 / 0</span></div>
+        <div class="stat-row"><span class="stat-label">Player Chunk (X, Y, Z)</span><span class="stat-val" id="stat-player-chunk">0, 0, 0</span></div>
+        <div class="stat-row"><span class="stat-label">Flight / Glide State</span><span class="stat-val stat-ok" id="stat-flight">Grounded</span></div>
+        <div class="stat-row"><span class="stat-label">CA Moves (Sand / Water / Lava)</span><span class="stat-val stat-ok" id="stat-ca-moves">0 / 0 / 0</span></div>
+        <div class="stat-row"><span class="stat-label">Obsidian Formed</span><span class="stat-val stat-warn" id="stat-obsidian">0</span></div>
+        <div class="stat-row"><span class="stat-label">Lightning / Glass / Mud / Ash</span><span class="stat-val stat-warn" id="stat-new-states">0 / 0 / 0 / 0</span></div>
+        <div class="stat-row"><span class="stat-label">Burning Bricks / FX</span><span class="stat-val stat-warn" id="stat-burning">0 / 0</span></div>
+        <div class="stat-row"><span class="stat-label">Extinguished / Charred</span><span class="stat-val" id="stat-fire-stats">0 / 0</span></div>
+        <div class="stat-row"><span class="stat-label">Solid Coarse Mass</span><span class="stat-val" id="stat-solid-coarse">0 kg</span></div>
+        <div class="stat-row"><span class="stat-label">Solid Fine Mass</span><span class="stat-val" id="stat-solid-fine">0 kg</span></div>
+        <div class="stat-row"><span class="stat-label">Active Granular Mass</span><span class="stat-val" id="stat-particle">0 kg</span></div>
+        <div class="stat-row"><span class="stat-label">Dropped Mass</span><span class="stat-val" id="stat-dropped">0 kg</span></div>
+        <div class="stat-row"><span class="stat-label">Particles (Pool)</span><span class="stat-val" id="stat-particle-pool">0/3600</span></div>
+        <div class="stat-row"><span class="stat-label">Conservation Error</span><span class="stat-val stat-ok" id="stat-error">0.0000%</span></div>
+        <div class="stat-row"><span class="stat-label">Bricks (Active / Cap)</span><span class="stat-val stat-ok" id="stat-bricks">0 / 1024</span></div>
+      </div>
+
+      <div class="panel">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="tab-world">World, LOD &amp; Sky</button>
+          <button class="tab-btn" data-tab="tab-shaders">Shaders &amp; Weather</button>
+          <button class="tab-btn" data-tab="tab-physics">Physics, Fire &amp; Lava</button>
+          <button class="tab-btn" data-tab="tab-player">Player &amp; Tools</button>
+        </div>
+
+        <div id="tab-world" class="tab-pane active">
+          <div class="seed-row">
+            <label for="inp-seed" style="font-size:12px; color:#cbd5e1;">World Seed</label>
+            <input id="inp-seed" type="number" step="1" value="1337" />
+            <button id="btn-apply-seed" class="btn-secondary">Apply Seed</button>
+          </div>
+          <div class="cols-2">
+            <div class="slider-group">
+              <div class="slider-head"><span>Voxel Render Distance</span><span id="val-render-dist">2 (5×5)</span></div>
+              <input id="sl-render-dist" type="range" min="1" max="5" step="1" value="2" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>LOD Horizon Distance</span><span id="val-lod-dist">960 m</span></div>
+              <input id="sl-lod-dist" type="range" min="200" max="2400" step="40" value="960" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>LOD Voxel Step Scale</span><span id="val-lod-voxel-size">2.0 m</span></div>
+              <input id="sl-lod-voxel-size" type="range" min="1.0" max="8.0" step="0.5" value="2.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>River Water Level (Y)</span><span id="val-river-level">6.2</span></div>
+              <input id="sl-river-level" type="range" min="1.0" max="16.0" step="0.2" value="6.2" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Primary Ray Steps</span><span id="val-ray-steps">175</span></div>
+              <input id="sl-ray-steps" type="range" min="64" max="240" step="8" value="175" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Shadow Ray Steps</span><span id="val-shadow-steps">48</span></div>
+              <input id="sl-shadow-steps" type="range" min="0" max="96" step="4" value="48" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Sun Elevation</span><span id="val-sun-elev">46°</span></div>
+              <input id="sl-sun-elev" type="range" min="5" max="88" step="1" value="46" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Sun Azimuth</span><span id="val-sun-azim">53°</span></div>
+              <input id="sl-sun-azim" type="range" min="0" max="360" step="1" value="53" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Resolution Scale</span><span id="val-dpr-cap">2.00×</span></div>
+              <input id="sl-dpr-cap" type="range" min="0.5" max="2.5" step="0.25" value="2.0" />
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label for="chk-lod" style="cursor:pointer;">Distant Seed-Gen LOD Terrain &amp; Sky Landmasses</label>
+            <input id="chk-lod" type="checkbox" checked style="width:16px; height:16px; accent-color:#38bdf8; cursor:pointer;" />
+          </div>
+          <div class="toggle-row">
+            <label for="chk-grid" style="cursor:pointer;">Show Chunk &amp; Brick Grid</label>
+            <input id="chk-grid" type="checkbox" style="width:16px; height:16px; accent-color:#38bdf8; cursor:pointer;" />
+          </div>
+        </div>
+
+        <div id="tab-shaders" class="tab-pane">
+          <div class="cols-2">
+            <div class="slider-group">
+              <div class="slider-head"><span>Exposure</span><span id="val-exposure">1.00</span></div>
+              <input id="sl-exposure" type="range" min="0.5" max="2.2" step="0.05" value="1.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Bloom / Glow</span><span id="val-bloom">1.00</span></div>
+              <input id="sl-bloom" type="range" min="0.0" max="2.5" step="0.05" value="1.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Fog Density</span><span id="val-fog-density">0.55</span></div>
+              <input id="sl-fog-density" type="range" min="0.0" max="2.0" step="0.05" value="0.55" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Water Reflection</span><span id="val-water-refl">0.35</span></div>
+              <input id="sl-water-refl" type="range" min="0.0" max="1.0" step="0.02" value="0.35" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Specular Strength</span><span id="val-specular">1.00</span></div>
+              <input id="sl-specular" type="range" min="0.0" max="2.0" step="0.05" value="1.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Ambient Occlusion</span><span id="val-ao-strength">1.00</span></div>
+              <input id="sl-ao-strength" type="range" min="0.0" max="1.5" step="0.05" value="1.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Surface Bump</span><span id="val-bump-strength">1.00</span></div>
+              <input id="sl-bump-strength" type="range" min="0.0" max="2.0" step="0.05" value="1.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Dynamic Light Intensity</span><span id="val-dyn-light">1.00</span></div>
+              <input id="sl-dyn-light" type="range" min="0.0" max="2.5" step="0.05" value="1.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Particle Intensity</span><span id="val-particle-int">0.35</span></div>
+              <input id="sl-particle-int" type="range" min="0.0" max="1.5" step="0.05" value="0.35" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Lightning Devastation</span><span id="val-lightning-dev">1.0×</span></div>
+              <input id="sl-lightning-dev" type="range" min="0.5" max="4.0" step="0.1" value="1.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Storm Frequency</span><span id="val-storm-freq">0.0 (Off)</span></div>
+              <input id="sl-storm-freq" type="range" min="0.0" max="3.0" step="0.1" value="0.0" />
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label for="sel-tonemap">Tone Mapping Mode</label>
+            <select id="sel-tonemap">
+              <option value="0">ACES Filmic</option>
+              <option value="1">Reinhard</option>
+              <option value="2">Linear</option>
+            </select>
+          </div>
+          <div class="toggle-row">
+            <label for="chk-sound" style="cursor:pointer;">Procedural Sound Effects (Web Audio)</label>
+            <input id="chk-sound" type="checkbox" checked style="width:16px; height:16px; accent-color:#38bdf8; cursor:pointer;" />
+          </div>
+          <div class="toggle-row">
+            <span>Manual Strike (Hotkey: <kbd style="padding:2px 5px; background:rgba(255,255,255,0.1); border-radius:4px;">L</kbd>)</span>
+            <button id="btn-lightning" class="btn-primary">Trigger Lightning</button>
+          </div>
+        </div>
+
+        <div id="tab-physics" class="tab-pane">
+          <div class="cols-2">
+            <div class="slider-group">
+              <div class="slider-head"><span>Blast Power</span><span id="val-blast-power">1.0×</span></div>
+              <input id="sl-blast-power" type="range" min="0.5" max="2.5" step="0.1" value="1.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Fire Spread Rate</span><span id="val-fire-spread">1.3×</span></div>
+              <input id="sl-fire-spread" type="range" min="0.0" max="3.0" step="0.1" value="1.3" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>CA Simulation Rate</span><span id="val-ca-rate">14 Hz</span></div>
+              <input id="sl-ca-rate" type="range" min="2" max="30" step="1" value="14" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Sub-Voxel Lifespan</span><span id="val-lifespan">10.0 s</span></div>
+              <input id="sl-lifespan" type="range" min="2.0" max="30.0" step="1.0" value="10.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Impact Force</span><span id="val-force">1.0×</span></div>
+              <input id="sl-force" type="range" min="0.4" max="2.5" step="0.1" value="1.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Cohesion</span><span id="val-cohesion">1.0×</span></div>
+              <input id="sl-cohesion" type="range" min="0.0" max="2.5" step="0.1" value="1.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Particle Gravity</span><span id="val-p-grav">19.6</span></div>
+              <input id="sl-p-grav" type="range" min="2.0" max="40.0" step="0.2" value="19.6" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Particle Bounce</span><span id="val-p-bounce">0.22</span></div>
+              <input id="sl-p-bounce" type="range" min="0.0" max="0.9" step="0.02" value="0.22" />
+            </div>
+          </div>
+          <div class="toggle-row">
+            <label for="chk-ca-enabled" style="cursor:pointer;">Falling Sand, Water &amp; Lava Cellular Automata</label>
+            <input id="chk-ca-enabled" type="checkbox" checked style="width:16px; height:16px; accent-color:#38bdf8; cursor:pointer;" />
+          </div>
+          <div class="toggle-row">
+            <label for="sel-p-overflow">Pool Overflow Mode</label>
+            <select id="sel-p-overflow">
+              <option value="reintegrate">Reintegrate (Conserve Mass)</option>
+              <option value="recycle">Recycle Oldest</option>
+              <option value="drop">Drop</option>
+            </select>
+          </div>
+          <div class="toggle-row">
+            <label for="chk-auto-sub" style="cursor:pointer;">Autonomous Sub-Voxel Subdivision</label>
+            <input id="chk-auto-sub" type="checkbox" checked style="width:16px; height:16px; accent-color:#38bdf8; cursor:pointer;" />
+          </div>
+          <div class="toggle-row">
+            <label for="chk-cohesion" style="cursor:pointer;">Lifespan Decay &amp; Compaction</label>
+            <input id="chk-cohesion" type="checkbox" checked style="width:16px; height:16px; accent-color:#38bdf8; cursor:pointer;" />
+          </div>
+        </div>
+
+        <div id="tab-player" class="tab-pane">
+          <div class="cols-2">
+            <div class="slider-group">
+              <div class="slider-head"><span>Brush Radius</span><span id="val-radius">3 sub</span></div>
+              <input id="sl-radius" type="range" min="1" max="8" step="1" value="3" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Player Size</span><span id="val-player-size">1.0×</span></div>
+              <input id="sl-player-size" type="range" min="0.5" max="2.5" step="0.1" value="1.0" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Walk Speed</span><span id="val-walk">7.2</span></div>
+              <input id="sl-walk" type="range" min="2.0" max="20.0" step="0.2" value="7.2" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Sprint Speed</span><span id="val-sprint">12.5</span></div>
+              <input id="sl-sprint" type="range" min="4.0" max="32.0" step="0.5" value="12.5" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Jump Velocity</span><span id="val-jump">9.2</span></div>
+              <input id="sl-jump" type="range" min="3.0" max="20.0" step="0.2" value="9.2" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Mouse Sensitivity</span><span id="val-sens">0.0022</span></div>
+              <input id="sl-sens" type="range" min="0.0005" max="0.0060" step="0.0001" value="0.0022" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>FOV Focal Length</span><span id="val-fov">1.55</span></div>
+              <input id="sl-fov" type="range" min="0.85" max="2.60" step="0.05" value="1.55" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-head"><span>Raycast Reach</span><span id="val-reach">64 m</span></div>
+              <input id="sl-reach" type="range" min="12" max="128" step="4" value="64" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><kbd>WASD</kbd> Move (Auto-Step)</span>
+      <span><kbd>Space</kbd> Jump / ×2 Fly (<kbd>Ctrl</kbd>/<kbd>C</kbd> Down)</span>
+      <span><kbd>Shift</kbd> Sprint / Glide (Air)</span>
+      <span><kbd>1–6</kbd> / <kbd>Q/E</kbd> Tools</span>
+      <span><kbd>LMB</kbd> Primary</span>
+      <span><kbd>RMB</kbd> / <kbd>F</kbd> Alt</span>
+      <span><kbd>L</kbd> Lightning</span>
+      <span><kbd>Scroll</kbd> Radius</span>
+      <span><kbd>ESC</kbd> / <kbd>P</kbd> Pause</span>
+    </div>
+  </div>
+</div>
+
+<div id="error-banner"></div>
+
+<script src="src/01-core.js"></script>
+<script src="src/02-settings.js"></script>
+<script src="src/03-audio.js"></script>
+<script src="src/04-world.js"></script>
+<script src="src/05-voxel-bricks.js"></script>
+<script src="src/06-particles.js"></script>
+<script src="src/07-renderer.js"></script>
+<script src="src/08-interaction.js"></script>
+<script src="src/09-simulation.js"></script>
+<script src="src/10-player-hud.js"></script>
+<script src="src/11-ui-save-inventory.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
